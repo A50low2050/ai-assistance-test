@@ -7,7 +7,8 @@ from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup
 
-from parser.base import BaseParser
+from llm.base import EmbeddingService
+from parser.base import DEFAULT_BATCH_SIZE, BaseParser
 from parser.exceptions import DEFAULT_RETRIES, ParserParseError
 from parser.schemas import ProductSchema
 from parser.utils import (
@@ -18,6 +19,7 @@ from parser.utils import (
     parse_price,
     parse_stock,
 )
+from products.base import ProductRepository
 
 CATALOG_URL: Final = "https://beautyservice.ru/catalog/dlya_volos/kraska_dlya_volos/"
 
@@ -38,6 +40,9 @@ class BeautyServiceParser(BaseParser):
         timeout: float = DEFAULT_TIMEOUT_SECONDS,
         retries: int = DEFAULT_RETRIES,
         headers: dict[str, str] | None = None,
+        repository: ProductRepository | None = None,
+        embedding_service: EmbeddingService | None = None,
+        batch_size: int = DEFAULT_BATCH_SIZE,
     ) -> None:
         """Создаёт парсер каталога beautyservice.ru.
 
@@ -49,6 +54,9 @@ class BeautyServiceParser(BaseParser):
             timeout: Таймаут одного запроса, секунды.
             retries: Число повторных попыток при временной сетевой ошибке.
             headers: Дополнительные HTTP-заголовки.
+            repository: Репозиторий для пакетного сохранения в БД.
+            embedding_service: Сервис генерации эмбеддингов.
+            batch_size: Размер батча для пакетной вставки.
         """
         super().__init__(
             base_url=catalog_url,
@@ -56,6 +64,9 @@ class BeautyServiceParser(BaseParser):
             timeout=timeout,
             retries=retries,
             headers=headers,
+            repository=repository,
+            embedding_service=embedding_service,
+            batch_size=batch_size,
         )
         self.catalog_url = catalog_url
         self.max_pages = max_pages

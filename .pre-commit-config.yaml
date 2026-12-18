@@ -10,12 +10,15 @@ repos:
     hooks:
       - id: mypy
         pass_filenames: false
-        args: [parser, main.py, logger.py]
         additional_dependencies:
           - aiohttp
           - httpx
           - pydantic
+          - pydantic-settings
           - tenacity
           - beautifulsoup4
           - lxml
           - types-beautifulsoup4
+          - sqlalchemy
+          - pgvector
+          - pytest

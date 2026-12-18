@@ -8,17 +8,18 @@ select = ["E", "F", "W", "I", "UP", "B", "C4", "SIM"]
 ignore = []
 
 [tool.ruff.lint.isort]
-known-first-party = ["logger", "parser"]
+known-first-party = ["config", "database", "llm", "logger", "parser", "products"]
 
 [tool.mypy]
 python_version = "3.12"
 strict = true
 warn_unused_configs = true
-files = ["parser", "main.py", "logger.py"]
+files = ["parser", "main.py", "logger.py", "config.py", "database", "products", "llm", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["bs4", "bs4.*"]
+module = ["bs4", "bs4.*", "sentence_transformers"]
 ignore_missing_imports = true
+disable_error_code = "untyped-decorator"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

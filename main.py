@@ -10,6 +10,9 @@ import asyncio
 from pathlib import Path
 from typing import Final
 
+from config import settings
+from database.db import init_db, session_factory
+from llm.embeddings import create_embedding_service
 from logger import setup_logger
 from parser.beauty_service import CATALOG_URL, BeautyServiceParser
 from parser.exceptions import DEFAULT_RETRIES
@@ -20,6 +23,7 @@ from parser.utils import (
     save_broken_links,
     save_products,
 )
+from products.repository import ProductRepository
 
 logger = setup_logger("main")
 
@@ -74,6 +78,11 @@ def build_argument_parser() -> argparse.ArgumentParser:
         default=DEFAULT_OUTPUT,
         help="Путь к выходному JSON-файлу.",
     )
+    parser.add_argument(
+        "--no-db",
+        action="store_true",
+        help="Не сохранять данные в базу данных (только JSON).",
+    )
     return parser
 
 
@@ -86,6 +95,12 @@ async def run_parser(args: argparse.Namespace) -> tuple[list[ProductSchema], lis
     Returns:
         Кортеж из списка распарсенных товаров и списка битых ссылок (HTTP 404).
     """
+    repository = None
+    embedding_service = None
+    if not args.no_db:
+        await init_db()
+        repository = ProductRepository(session_factory)
+        embedding_service = create_embedding_service(settings)
     async with BeautyServiceParser(
         catalog_url=args.url,
         max_pages=args.max_pages or None,
@@ -93,6 +108,8 @@ async def run_parser(args: argparse.Namespace) -> tuple[list[ProductSchema], lis
         semaphore_limit=args.concurrency,
         timeout=args.timeout,
         retries=args.retries,
+        repository=repository,
+        embedding_service=embedding_service,
     ) as parser:
         products = await parser.run()
         return products, parser.broken_links

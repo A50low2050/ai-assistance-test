@@ -25,3 +25,7 @@ class ProductSchema(BaseModel):
         default_factory=dict,
         description="Характеристики в виде пар «ключ: значение»",
     )
+    embedding: list[float] | None = Field(
+        default=None,
+        description="Векторное представление товара",
+    )

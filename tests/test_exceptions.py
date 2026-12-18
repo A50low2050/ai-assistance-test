@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import cast
+
 import aiohttp
 import pytest
 
@@ -49,7 +51,10 @@ async def test_network_error_guard_retries_then_succeeds() -> None:
     session = _FlakySession(fail_times=1)
 
     async with network_error_guard(
-        "http://example.test", session, retries=3, backoff_min=0.001
+        "http://example.test",
+        cast(aiohttp.ClientSession, session),
+        retries=3,
+        backoff_min=0.001,
     ) as html:
         assert html == "<html></html>"
 
@@ -61,7 +66,10 @@ async def test_network_error_guard_raises_connection_error() -> None:
 
     with pytest.raises(ParserConnectionError):
         async with network_error_guard(
-            "http://example.test", session, retries=2, backoff_min=0.001
+            "http://example.test",
+            cast(aiohttp.ClientSession, session),
+            retries=2,
+            backoff_min=0.001,
         ):
             pass
 
@@ -73,6 +81,9 @@ async def test_network_error_guard_raises_timeout_error() -> None:
 
     with pytest.raises(ParserTimeoutError):
         async with network_error_guard(
-            "http://example.test", session, retries=2, backoff_min=0.001
+            "http://example.test",
+            cast(aiohttp.ClientSession, session),
+            retries=2,
+            backoff_min=0.001,
         ):
             pass

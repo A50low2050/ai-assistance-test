@@ -226,7 +226,7 @@ def save_products(products: Sequence[ProductSchema], path: Path) -> None:
         path: Путь к выходному файлу.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
-    payload = [product.model_dump() for product in products]
+    payload = [product.model_dump(exclude={"embedding"}) for product in products]
     with path.open("w", encoding="utf-8") as file:
         json.dump(payload, file, ensure_ascii=False, indent=2)
 

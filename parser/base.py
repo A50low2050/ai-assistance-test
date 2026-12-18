@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from abc import ABC, abstractmethod
 from types import TracebackType
-from typing import Self
+from typing import Final, Self
 
+from llm.base import EmbeddingService
 from logger import setup_logger
 from parser.exceptions import DEFAULT_RETRIES, ParserError, ParserHTTPError
 from parser.schemas import ProductSchema
@@ -16,6 +18,9 @@ from parser.utils import (
     Fetcher,
     measure_time,
 )
+from products.base import ProductRepository
+
+DEFAULT_BATCH_SIZE: Final = 20
 
 
 class BaseParser(ABC):
@@ -35,6 +40,9 @@ class BaseParser(ABC):
         timeout: float = DEFAULT_TIMEOUT_SECONDS,
         retries: int = DEFAULT_RETRIES,
         headers: dict[str, str] | None = None,
+        repository: ProductRepository | None = None,
+        embedding_service: EmbeddingService | None = None,
+        batch_size: int = DEFAULT_BATCH_SIZE,
     ) -> None:
         """Создаёт парсер с общим HTTP-клиентом и семафором.
 
@@ -44,6 +52,9 @@ class BaseParser(ABC):
             timeout: Таймаут одного запроса, секунды.
             retries: Число повторных попыток при временной сетевой ошибке.
             headers: Дополнительные HTTP-заголовки.
+            repository: Репозиторий для пакетного сохранения в БД.
+            embedding_service: Сервис генерации эмбеддингов.
+            batch_size: Размер батча для пакетной вставки.
         """
         self.base_url = base_url
         self.broken_links: list[str] = []
@@ -54,6 +65,9 @@ class BaseParser(ABC):
             retries=retries,
             headers=headers,
         )
+        self.repository = repository
+        self.embedding_service = embedding_service
+        self.batch_size = batch_size
 
     async def __aenter__(self) -> Self:
         """Открывает HTTP-сессию.
@@ -104,14 +118,54 @@ class BaseParser(ABC):
         self.logger.info("Найдено карточек товаров: %d", len(urls))
         self.broken_links.clear()
         products: list[ProductSchema] = []
+        batch: list[ProductSchema] = []
         async with asyncio.TaskGroup() as task_group:
             tasks = [task_group.create_task(self._process_product(url)) for url in urls]
         for task in tasks:
             product = task.result()
-            if product is not None:
-                products.append(product)
+            if product is None:
+                continue
+            products.append(product)
+            batch.append(product)
+            if len(batch) >= self.batch_size:
+                await self._flush_batch(batch)
+                batch = []
+        if batch:
+            await self._flush_batch(batch)
         self.logger.info("Успешно обработано %d из %d", len(products), len(urls))
         return products
+
+    async def _flush_batch(self, products: list[ProductSchema]) -> None:
+        """Обогащает батч эмбеддингами и сохраняет его в базу данных.
+
+        Args:
+            products: Батч товаров.
+        """
+        if self.repository is None:
+            return
+        if self.embedding_service is None:
+            raise ValueError("Для сохранения в БД требуется сервис эмбеддингов")
+        self.logger.info("Начало пакетной вставки: %d товаров", len(products))
+        started_at = time.perf_counter()
+        try:
+            embedding_started = time.perf_counter()
+            enriched = await self.embedding_service.embed_products(products)
+            embedding_elapsed = time.perf_counter() - embedding_started
+
+            write_started = time.perf_counter()
+            await self.repository.add_batch(enriched)
+            write_elapsed = time.perf_counter() - write_started
+        except Exception as exc:
+            self.logger.exception("Ошибка пакетной вставки (%d товаров): %s", len(products), exc)
+            return
+        total_elapsed = time.perf_counter() - started_at
+        self.logger.info(
+            "Пакет из %d товаров сохранён: эмбеддинги %.3f с, запись в БД %.3f с, всего %.3f с",
+            len(products),
+            embedding_elapsed,
+            write_elapsed,
+            total_elapsed,
+        )
 
     async def _process_product(self, url: str) -> ProductSchema | None:
         """Обрабатывает один товар и изолирует его ошибки от остальных.

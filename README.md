@@ -2,13 +2,14 @@
 
 Высоконагруженный асинхронный парсер каталога товаров на `asyncio` + `aiohttp`.
 Собирает с каждой карточки товара: название, цену, остаток, артикул, описание
-и характеристики, валидирует их через `pydantic` и сохраняет в JSON.
+и характеристики, валидирует их через `pydantic`, генерирует эмбеддинги и
+сохраняет данные пакетами в PostgreSQL 17 с pgvector (а также в JSON).
 
 Целевой ресурс: https://beautyservice.ru/catalog/dlya_volos/kraska_dlya_volos/
 
 ## Установка
 
-Требуется Python 3.12.
+Требуется Python 3.12 и Docker.
 
 ```bash
 git clone https://github.com/A50low2050/ai-assistance-test.git
@@ -24,16 +25,31 @@ pip install -r requirements.txt
 pre-commit install
 ```
 
+Скопируйте `.env.example` в `.env` и заполните значения (или оставьте значения
+по умолчанию из `config.py`).
+
+## База данных
+
+PostgreSQL 17 с расширением pgvector поднимается через docker-compose:
+
+```bash
+docker-compose up -d
+```
+
+Переменные подключения задаются в `.env` с префиксом `POSTGRES_`, модель
+эмбеддингов — через `EMBEDDING_MODEL` (по умолчанию `hash` — лёгкий
+детерминированный эмбеддинг без внешних моделей; для реальных векторов
+укажите имя модели sentence-transformers и установите `sentence-transformers`).
+
 ## Запуск
 
-Сбор всех товаров со всех страниц каталога:
+Сбор всех товаров со всех страниц каталога и сохранение в БД пакетами по 20:
 
 ```bash
 python -m main --max-pages 0 --concurrency 10
 ```
 
-Результат сохраняется в `output/products.json`, а битые ссылки (HTTP 404) —
-в `output/broken_links.json`.
+Без БД (только JSON): `python -m main --max-pages 0 --no-db`.
 
 | Параметр         | Описание                                              | По умолчанию |
 |------------------|-------------------------------------------------------|--------------|
@@ -72,4 +88,12 @@ pytest -v              # тесты
 - `schemas.py` — pydantic-схемы.
 - `exceptions.py` — исключения и асинхронный контекстный менеджер с retry.
 - `utils.py` — HTTP-клиент, семафор, нормализация значений, декоратор замера времени.
+
+Инфраструктура хранения данных:
+
+- `config.py` — конфигурация на pydantic-settings.
+- `database/db.py` — асинхронный движок SQLAlchemy и инициализация БД.
+- `products/` — интерфейс (`base.py`), модель (`models.py`) и репозиторий (`repository.py`).
+- `llm/` — интерфейс (`base.py`) и реализации (`embeddings.py`) сервиса эмбеддингов.
+- `docker-compose.yml` — PostgreSQL 17 + pgvector.
 - `logger.py` — настройка логгера.
