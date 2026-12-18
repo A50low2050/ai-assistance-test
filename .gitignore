@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# Виртуальные окружения
+.venv/
+venv/
+env/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Переменные окружения (не коммитить!)
+.env
+
+# Кэши и артефакты инструментов
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.pre-commit-cache/
+.coverage
+htmlcov/
+
+# Результаты работы парсера и временные файлы
+output/
+.tmp/
+*.log
+_catalog.html
+_product.html
+_fetch_sample.py
+_fetch_product.py
+_pip_test.log
+_pip_install.log

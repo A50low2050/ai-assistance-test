@@ -1,0 +1,21 @@
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.7
+    hooks:
+      - id: ruff-format
+      - id: ruff
+        args: [--fix]
+  - repo: https://github.com/pre-commit/mirrors-mypy
+    rev: v1.20.2
+    hooks:
+      - id: mypy
+        pass_filenames: false
+        args: [parser, main.py, logger.py]
+        additional_dependencies:
+          - aiohttp
+          - httpx
+          - pydantic
+          - tenacity
+          - beautifulsoup4
+          - lxml
+          - types-beautifulsoup4
