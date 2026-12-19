@@ -1,34 +1,17 @@
-"""Кастомные исключения и асинхронный контекстный менеджер обработки сетевых ошибок."""
+"""Кастомные исключения и асинхронный контекстный менеджер получения страниц."""
 
 from __future__ import annotations
 
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Final
 
 import aiohttp
 import httpx
-from tenacity import (
-    AsyncRetrying,
-    before_sleep_log,
-    retry_if_exception_type,
-    stop_after_attempt,
-    wait_exponential,
-)
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_RETRIES: Final = 3
-DEFAULT_BACKOFF_MIN_SECONDS: Final = 0.5
-DEFAULT_BACKOFF_MAX_SECONDS: Final = 5.0
-
-NETWORK_ERROR_TYPES: Final[tuple[type[BaseException], ...]] = (
-    aiohttp.ClientConnectionError,
-    aiohttp.ClientPayloadError,
-    TimeoutError,
-    httpx.TimeoutException,
-)
+RATE_LIMIT_HTTP_STATUSES = frozenset({429, 503})
 
 
 class ParserError(Exception):
@@ -68,45 +51,26 @@ class ParserValidationError(ParserError):
     """Ошибка валидации собранных данных."""
 
 
-async def _fetch_with_retries(
-    url: str,
-    session: aiohttp.ClientSession,
-    *,
-    retries: int,
-    backoff_min: float,
-    backoff_max: float,
-) -> str:
-    """Выполняет GET-запрос, повторяя его при временных сетевых ошибках.
+async def _fetch(url: str, session: aiohttp.ClientSession) -> str:
+    """Выполняет GET-запрос и возвращает текст ответа.
 
     Args:
         url: Адрес запроса.
         session: Открытая aiohttp-сессия.
-        retries: Максимальное количество попыток (включая первую).
-        backoff_min: Минимальная задержка между попытками, секунды.
-        backoff_max: Максимальная задержка между попытками, секунды.
 
     Returns:
         Текст HTML-ответа.
 
     Raises:
         ParserHTTPError: Если сервер вернул HTTP-статус, отличный от 2xx.
-        ParserConnectionError: Если соединение не удалось после всех попыток.
-        ParserTimeoutError: Если запрос завершался по таймауту после всех попыток.
+        ParserConnectionError: Если не удалось установить соединение.
+        ParserTimeoutError: Если запрос завершился по таймауту.
     """
-    retrying = AsyncRetrying(
-        stop=stop_after_attempt(retries),
-        wait=wait_exponential(multiplier=backoff_min, max=backoff_max),
-        retry=retry_if_exception_type(NETWORK_ERROR_TYPES),
-        before_sleep=before_sleep_log(logger, logging.WARNING),
-        reraise=True,
-    )
     try:
-        async for attempt in retrying:
-            with attempt:
-                async with session.get(url) as response:
-                    if response.status >= 400:
-                        raise ParserHTTPError(url, response.status, response.reason or "")
-                    return await response.text()
+        async with session.get(url) as response:
+            if response.status >= 400:
+                raise ParserHTTPError(url, response.status, response.reason or "")
+            return await response.text()
     except aiohttp.ClientError as exc:
         raise ParserConnectionError(f"Не удалось получить {url}: {exc}") from exc
     except (TimeoutError, httpx.TimeoutException) as exc:
@@ -118,38 +82,24 @@ async def _fetch_with_retries(
 async def network_error_guard(
     url: str,
     session: aiohttp.ClientSession,
-    *,
-    retries: int = DEFAULT_RETRIES,
-    backoff_min: float = DEFAULT_BACKOFF_MIN_SECONDS,
-    backoff_max: float = DEFAULT_BACKOFF_MAX_SECONDS,
 ) -> AsyncIterator[str]:
-    """Асинхронный контекстный менеджер перехвата сетевых ошибок с повторными попытками.
+    """Асинхронный контекстный менеджер получения страницы без повторных попыток.
 
-    При входе в контекст выполняет GET-запрос к ``url``, перехватывая временные
-    сетевые ошибки (обрыв соединения, таймаут и их аналоги) и повторяя запрос
-    с экспоненциальной паузой. После исчерпания лимита попыток ошибка
-    преобразуется в :class:`ParserConnectionError` или :class:`ParserTimeoutError`.
+    При входе в контекст выполняет GET-запрос к ``url``. Сетевые ошибки
+    преобразуются в :class:`ParserConnectionError` или :class:`ParserTimeoutError`,
+    HTTP-статусы, отличные от 2xx, — в :class:`ParserHTTPError`.
 
     Args:
         url: Адрес запроса.
         session: Открытая aiohttp-сессия.
-        retries: Максимальное количество попыток (включая первую).
-        backoff_min: Минимальная задержка между попытками, секунды.
-        backoff_max: Максимальная задержка между попытками, секунды.
 
     Yields:
         Текст HTML-ответа.
 
     Raises:
         ParserHTTPError: Если сервер вернул HTTP-статус, отличный от 2xx.
-        ParserConnectionError: Если соединение не удалось после всех попыток.
-        ParserTimeoutError: Если запрос завершался по таймауту после всех попыток.
+        ParserConnectionError: Если не удалось установить соединение.
+        ParserTimeoutError: Если запрос завершился по таймауту.
     """
-    html = await _fetch_with_retries(
-        url=url,
-        session=session,
-        retries=retries,
-        backoff_min=backoff_min,
-        backoff_max=backoff_max,
-    )
+    html = await _fetch(url, session)
     yield html

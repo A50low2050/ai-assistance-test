@@ -20,3 +20,14 @@ class ProductRepository(ABC):
         Args:
             products: Список товаров с заполненным полем ``embedding``.
         """
+
+    @abstractmethod
+    async def find_existing_skus(self, skus: Sequence[str]) -> set[str]:
+        """Возвращает артикулы, которые уже есть в базе данных.
+
+        Args:
+            skus: Список артикулов для проверки.
+
+        Returns:
+            Множество артикулов, найденных в базе данных.
+        """

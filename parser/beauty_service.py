@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from typing import Final
 from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup
 
 from llm.base import EmbeddingService
-from parser.base import DEFAULT_BATCH_SIZE, BaseParser
-from parser.exceptions import DEFAULT_RETRIES, ParserParseError
+from parser.base import BaseParser
+from parser.exceptions import RATE_LIMIT_HTTP_STATUSES, ParserHTTPError, ParserParseError
 from parser.schemas import ProductSchema
 from parser.utils import (
     DEFAULT_SEMAPHORE_LIMIT,
@@ -38,11 +39,9 @@ class BeautyServiceParser(BaseParser):
         max_products: int | None = None,
         semaphore_limit: int = DEFAULT_SEMAPHORE_LIMIT,
         timeout: float = DEFAULT_TIMEOUT_SECONDS,
-        retries: int = DEFAULT_RETRIES,
         headers: dict[str, str] | None = None,
         repository: ProductRepository | None = None,
         embedding_service: EmbeddingService | None = None,
-        batch_size: int = DEFAULT_BATCH_SIZE,
     ) -> None:
         """Создаёт парсер каталога beautyservice.ru.
 
@@ -52,81 +51,84 @@ class BeautyServiceParser(BaseParser):
             max_products: Максимум карточек для сбора; ``None`` — без ограничения.
             semaphore_limit: Максимальное число одновременных запросов.
             timeout: Таймаут одного запроса, секунды.
-            retries: Число повторных попыток при временной сетевой ошибке.
             headers: Дополнительные HTTP-заголовки.
             repository: Репозиторий для пакетного сохранения в БД.
             embedding_service: Сервис генерации эмбеддингов.
-            batch_size: Размер батча для пакетной вставки.
         """
         super().__init__(
             base_url=catalog_url,
             semaphore_limit=semaphore_limit,
             timeout=timeout,
-            retries=retries,
             headers=headers,
             repository=repository,
             embedding_service=embedding_service,
-            batch_size=batch_size,
         )
         self.catalog_url = catalog_url
         self.max_pages = max_pages
         self.max_products = max_products
 
-    async def collect_product_urls(self) -> list[str]:
-        """Обходит страницы каталога и собирает ссылки на карточки товаров.
+    async def iter_page_product_urls(self) -> AsyncIterator[list[str]]:
+        """Возвращает URL карточек товаров по одной странице каталога за раз.
 
-        Число страниц берётся из блока пагинации на первой странице, поэтому
-        обход не зависит от нестабильного тега ``rel="next"``.
-
-        Returns:
-            Дедуплицированный список абсолютных URL карточек товаров.
+        Yields:
+            Список абсолютных URL карточек товаров на очередной странице.
         """
-        urls: list[str] = []
-        seen: set[str] = set()
+        yielded = 0
 
-        self.logger.info("Обход страницы каталога #1: %s", self.catalog_url)
-        html = await self._fetch_catalog_page(self.catalog_url)
-        self._collect_product_links(urls, seen, html)
+        html = await self._fetch_page(self.catalog_url)
+        if html is None:
+            return
         total_pages = self._parse_total_pages(html)
         page_limit = total_pages if self.max_pages is None else min(total_pages, self.max_pages)
+        urls = self._limit(self._parse_product_links(html), yielded)
+        yielded += len(urls)
+        yield urls
+        if self.max_products is not None and yielded >= self.max_products:
+            return
 
         for page_number in range(2, page_limit + 1):
-            if self.max_products is not None and len(urls) >= self.max_products:
-                break
-            page_url = self._build_page_url(page_number)
-            self.logger.info("Обход страницы каталога #%d: %s", page_number, page_url)
-            html = await self._fetch_catalog_page(page_url)
-            self._collect_product_links(urls, seen, html)
+            html = await self._fetch_page(self._build_page_url(page_number))
+            if html is None:
+                yield []
+                continue
+            urls = self._limit(self._parse_product_links(html), yielded)
+            yielded += len(urls)
+            yield urls
+            if self.max_products is not None and yielded >= self.max_products:
+                return
 
-        return urls[: self.max_products] if self.max_products is not None else urls
-
-    async def _fetch_catalog_page(self, page_url: str) -> str:
-        """Получает страницу каталога, повторяя запрос при пустой выдаче.
+    async def _fetch_page(self, page_url: str) -> str | None:
+        """Получает страницу каталога; при 429/503 возвращает ``None``.
 
         Args:
             page_url: URL страницы каталога.
 
         Returns:
-            Текст HTML страницы каталога.
+            Текст HTML страницы либо ``None`` при ограничении запросов.
         """
-        html = await self._fetcher.fetch(page_url)
-        if not self._parse_product_links(html):
-            self.logger.warning("Пустая страница каталога %s, повторяю запрос", page_url)
-            html = await self._fetcher.fetch(page_url)
-        return html
+        self.logger.info("Обход страницы каталога: %s", page_url)
+        try:
+            return await self._fetcher.fetch(page_url)
+        except ParserHTTPError as exc:
+            if exc.status in RATE_LIMIT_HTTP_STATUSES:
+                self.rate_limited_links.append(page_url)
+                self.logger.warning("Сервер ограничил запрос (%d): %s", exc.status, page_url)
+                return None
+            raise
 
-    def _collect_product_links(self, urls: list[str], seen: set[str], html: str) -> None:
-        """Добавляет ссылки на карточки товаров в накопленный список без дублей.
+    def _limit(self, urls: list[str], yielded: int) -> list[str]:
+        """Обрезает список URL с учётом лимита ``max_products``.
 
         Args:
-            urls: Накопленный список URL.
-            seen: Множество уже добавленных URL.
-            html: HTML страницы каталога.
+            urls: Список URL.
+            yielded: Количество уже выданных URL.
+
+        Returns:
+            Обрезанный список URL.
         """
-        for product_url in self._parse_product_links(html):
-            if product_url not in seen:
-                seen.add(product_url)
-                urls.append(product_url)
+        if self.max_products is None:
+            return urls
+        return urls[: max(0, self.max_products - yielded)]
 
     async def parse_product_page(self, html: str, url: str) -> ProductSchema:
         """Разбирает HTML карточки товара в схему :class:`ProductSchema`.

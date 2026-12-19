@@ -15,12 +15,11 @@ from database.db import init_db, session_factory
 from llm.embeddings import create_embedding_service
 from logger import setup_logger
 from parser.beauty_service import CATALOG_URL, BeautyServiceParser
-from parser.exceptions import DEFAULT_RETRIES
 from parser.schemas import ProductSchema
 from parser.utils import (
     DEFAULT_SEMAPHORE_LIMIT,
     DEFAULT_TIMEOUT_SECONDS,
-    save_broken_links,
+    save_links,
     save_products,
 )
 from products.repository import ProductRepository
@@ -31,6 +30,7 @@ DEFAULT_MAX_PAGES: Final = 1
 DEFAULT_MAX_PRODUCTS: Final = 0
 DEFAULT_OUTPUT: Final = "output/products.json"
 BROKEN_LINKS_FILENAME: Final = "broken_links.json"
+RATE_LIMITED_FILENAME: Final = "rate_limited.json"
 
 
 def build_argument_parser() -> argparse.ArgumentParser:
@@ -62,12 +62,6 @@ def build_argument_parser() -> argparse.ArgumentParser:
         help="Количество одновременных запросов к серверу.",
     )
     parser.add_argument(
-        "--retries",
-        type=int,
-        default=DEFAULT_RETRIES,
-        help="Количество повторных попыток при сетевой ошибке.",
-    )
-    parser.add_argument(
         "--timeout",
         type=float,
         default=DEFAULT_TIMEOUT_SECONDS,
@@ -86,14 +80,16 @@ def build_argument_parser() -> argparse.ArgumentParser:
     return parser
 
 
-async def run_parser(args: argparse.Namespace) -> tuple[list[ProductSchema], list[str]]:
-    """Запускает парсер и возвращает собранные товары и битые ссылки.
+async def run_parser(
+    args: argparse.Namespace,
+) -> tuple[list[ProductSchema], list[str], list[str]]:
+    """Запускает парсер и возвращает товары, битые и ограниченные ссылки.
 
     Args:
         args: Параметры командной строки.
 
     Returns:
-        Кортеж из списка распарсенных товаров и списка битых ссылок (HTTP 404).
+        Кортеж из товаров, битых ссылок (404) и ссылок с ограничением запросов (429/503).
     """
     repository = None
     embedding_service = None
@@ -107,24 +103,28 @@ async def run_parser(args: argparse.Namespace) -> tuple[list[ProductSchema], lis
         max_products=args.max_products or None,
         semaphore_limit=args.concurrency,
         timeout=args.timeout,
-        retries=args.retries,
         repository=repository,
         embedding_service=embedding_service,
     ) as parser:
         products = await parser.run()
-        return products, parser.broken_links
+        return products, parser.broken_links, parser.rate_limited_links
 
 
 def main() -> None:
     """Основная точка входа."""
     args = build_argument_parser().parse_args()
-    products, broken_links = asyncio.run(run_parser(args))
+    products, broken_links, rate_limited_links = asyncio.run(run_parser(args))
     output_path = Path(args.output)
     save_products(products, output_path)
     broken_links_path = output_path.parent / BROKEN_LINKS_FILENAME
-    save_broken_links(broken_links, broken_links_path)
+    save_links(broken_links, broken_links_path)
+    rate_limited_path = output_path.parent / RATE_LIMITED_FILENAME
+    save_links(rate_limited_links, rate_limited_path)
     logger.info("Собрано товаров: %d -> %s", len(products), output_path)
     logger.info("Битых ссылок (404): %d -> %s", len(broken_links), broken_links_path)
+    logger.info(
+        "Ссылок с ограничением (429/503): %d -> %s", len(rate_limited_links), rate_limited_path
+    )
 
 
 if __name__ == "__main__":

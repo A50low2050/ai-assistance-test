@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Sequence
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from parser.schemas import ProductSchema
@@ -38,6 +39,21 @@ class ProductRepository(BaseProductRepository):
             session.add_all([self._to_model(product) for product in products])
             await session.commit()
             logger.info("Вставлено %d товаров", len(products))
+
+    async def find_existing_skus(self, skus: Sequence[str]) -> set[str]:
+        """Возвращает артикулы, которые уже есть в базе данных.
+
+        Args:
+            skus: Список артикулов для проверки.
+
+        Returns:
+            Множество артикулов, найденных в базе данных.
+        """
+        if not skus:
+            return set()
+        async with self._session_factory() as session:
+            result = await session.execute(select(Product.sku).where(Product.sku.in_(skus)))
+            return {sku for (sku,) in result.all() if sku is not None}
 
     @staticmethod
     def _to_model(product: ProductSchema) -> Product:

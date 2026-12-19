@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -12,7 +13,6 @@ from parser.schemas import ProductSchema
 from tests.fixtures import (
     CATALOG_PAGE_1_HTML,
     CATALOG_PAGE_2_HTML,
-    EMPTY_CATALOG_HTML,
     PRODUCT_HTML,
     PRODUCT_NO_PRICE_HTML,
 )
@@ -27,6 +27,14 @@ EXPECTED_URLS = [
 @pytest.fixture
 def parser() -> BeautyServiceParser:
     return BeautyServiceParser(max_pages=1, max_products=2)
+
+
+async def collect_all(parser: BeautyServiceParser) -> list[str]:
+    """Собирает все URL из генератора страниц."""
+    urls: list[str] = []
+    async for page_urls in parser.iter_page_product_urls():
+        urls.extend(page_urls)
+    return urls
 
 
 async def test_parse_product_page_full(parser: BeautyServiceParser) -> None:
@@ -53,7 +61,7 @@ async def test_parse_product_page_missing_name(parser: BeautyServiceParser) -> N
         await parser.parse_product_page("<html></html>", "https://example.test/item/")
 
 
-async def test_collect_product_urls_with_pagination(parser: BeautyServiceParser) -> None:
+async def test_iter_page_product_urls_with_pagination(parser: BeautyServiceParser) -> None:
     parser.max_pages = None
     parser.max_products = None
     with patch.object(
@@ -61,34 +69,44 @@ async def test_collect_product_urls_with_pagination(parser: BeautyServiceParser)
         "fetch",
         new=AsyncMock(side_effect=[CATALOG_PAGE_1_HTML, CATALOG_PAGE_2_HTML]),
     ):
-        urls = await parser.collect_product_urls()
+        urls = await collect_all(parser)
 
     assert urls == EXPECTED_URLS
 
 
-async def test_collect_product_urls_respects_max_pages(parser: BeautyServiceParser) -> None:
+async def test_iter_page_product_urls_respects_max_pages(parser: BeautyServiceParser) -> None:
     parser.max_pages = 1
+    parser.max_products = None
     with patch.object(
         parser._fetcher,
         "fetch",
         new=AsyncMock(side_effect=[CATALOG_PAGE_1_HTML, CATALOG_PAGE_2_HTML]),
     ):
-        urls = await parser.collect_product_urls()
+        urls = await collect_all(parser)
 
     assert urls == EXPECTED_URLS[:2]
 
 
-async def test_collect_product_urls_retries_empty_page(parser: BeautyServiceParser) -> None:
+async def test_iter_page_product_urls_collects_rate_limited_page(
+    parser: BeautyServiceParser,
+) -> None:
     parser.max_pages = None
     parser.max_products = None
+    page2_url = "https://beautyservice.ru/catalog/dlya_volos/kraska_dlya_volos/?PAGEN_1=2"
     with patch.object(
         parser._fetcher,
         "fetch",
-        new=AsyncMock(side_effect=[CATALOG_PAGE_1_HTML, EMPTY_CATALOG_HTML, CATALOG_PAGE_2_HTML]),
+        new=AsyncMock(
+            side_effect=[
+                CATALOG_PAGE_1_HTML,
+                ParserHTTPError(page2_url, 503, "Service Unavailable"),
+            ]
+        ),
     ):
-        urls = await parser.collect_product_urls()
+        urls = await collect_all(parser)
 
-    assert urls == EXPECTED_URLS
+    assert urls == EXPECTED_URLS[:2]
+    assert parser.rate_limited_links == [page2_url]
 
 
 async def test_process_product_skips_on_network_error(parser: BeautyServiceParser) -> None:
@@ -100,18 +118,6 @@ async def test_process_product_skips_on_network_error(parser: BeautyServiceParse
         result = await parser._process_product("https://example.test/item/")
 
     assert result is None
-
-
-async def test_process_product_returns_schema(parser: BeautyServiceParser) -> None:
-    with patch.object(
-        parser._fetcher,
-        "fetch",
-        new=AsyncMock(return_value=PRODUCT_HTML),
-    ):
-        result = await parser._process_product("https://example.test/item/")
-
-    assert isinstance(result, ProductSchema)
-    assert result.sku == "1010"
 
 
 async def test_process_product_collects_broken_link(parser: BeautyServiceParser) -> None:
@@ -127,7 +133,33 @@ async def test_process_product_collects_broken_link(parser: BeautyServiceParser)
     assert parser.broken_links == [url]
 
 
-async def test_run_collects_products_and_broken_links(parser: BeautyServiceParser) -> None:
+async def test_process_product_collects_rate_limited_link(parser: BeautyServiceParser) -> None:
+    url = "https://example.test/rate-limited/"
+    with patch.object(
+        parser._fetcher,
+        "fetch",
+        new=AsyncMock(side_effect=ParserHTTPError(url, 503, "Service Unavailable")),
+    ):
+        result = await parser._process_product(url)
+
+    assert result is None
+    assert parser.rate_limited_links == [url]
+
+
+async def test_process_product_returns_schema(parser: BeautyServiceParser) -> None:
+    with patch.object(
+        parser._fetcher,
+        "fetch",
+        new=AsyncMock(return_value=PRODUCT_HTML),
+    ):
+        result = await parser._process_product("https://example.test/item/")
+
+    assert isinstance(result, ProductSchema)
+    assert result.sku == "1010"
+
+
+async def test_run_collects_products_and_broken_links() -> None:
+    parser = BeautyServiceParser()
     good_url = "https://example.test/good/"
     bad_url = "https://example.test/broken/"
 
@@ -136,11 +168,13 @@ async def test_run_collects_products_and_broken_links(parser: BeautyServiceParse
             raise ParserHTTPError(url, 404, "Not Found")
         return PRODUCT_HTML
 
+    async def fake_iter() -> AsyncIterator[list[str]]:
+        yield [good_url, bad_url]
+
     with (
-        patch.object(
-            parser, "collect_product_urls", new=AsyncMock(return_value=[good_url, bad_url])
-        ),
+        patch.object(parser, "iter_page_product_urls", new=fake_iter),
         patch.object(parser._fetcher, "fetch", new=AsyncMock(side_effect=fake_fetch)),
+        patch("asyncio.sleep", new=AsyncMock()),
     ):
         products = await parser.run()
 

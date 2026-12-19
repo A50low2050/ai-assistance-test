@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Final, Self
 import aiohttp
 
 from logger import setup_logger
-from parser.exceptions import DEFAULT_RETRIES, network_error_guard
+from parser.exceptions import network_error_guard
 
 if TYPE_CHECKING:
     from parser.schemas import ProductSchema
@@ -154,7 +154,6 @@ class Fetcher:
         *,
         semaphore_limit: int = DEFAULT_SEMAPHORE_LIMIT,
         timeout: float = DEFAULT_TIMEOUT_SECONDS,
-        retries: int = DEFAULT_RETRIES,
         headers: dict[str, str] | None = None,
     ) -> None:
         """Создаёт HTTP-клиент.
@@ -162,12 +161,10 @@ class Fetcher:
         Args:
             semaphore_limit: Максимальное число одновременных запросов.
             timeout: Общий таймаут одного запроса, секунды.
-            retries: Число повторных попыток при временной сетевой ошибке.
             headers: Заголовки запросов; по умолчанию — браузерный User-Agent.
         """
         self._semaphore = asyncio.Semaphore(semaphore_limit)
         self._timeout = timeout
-        self._retries = retries
         self._headers = headers if headers is not None else dict(DEFAULT_HEADERS)
         self._session: aiohttp.ClientSession | None = None
 
@@ -213,7 +210,7 @@ class Fetcher:
             raise RuntimeError("Fetcher не инициализирован: используйте")
         async with (
             self._semaphore,
-            network_error_guard(url, self._session, retries=self._retries) as html,
+            network_error_guard(url, self._session) as html,
         ):
             return html
 
@@ -231,11 +228,11 @@ def save_products(products: Sequence[ProductSchema], path: Path) -> None:
         json.dump(payload, file, ensure_ascii=False, indent=2)
 
 
-def save_broken_links(links: Sequence[str], path: Path) -> None:
-    """Сохраняет список битых ссылок в JSON-файл.
+def save_links(links: Sequence[str], path: Path) -> None:
+    """Сохраняет список ссылок в JSON-файл.
 
     Args:
-        links: Список URL битых ссылок.
+        links: Список URL.
         path: Путь к выходному файлу.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
