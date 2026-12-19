@@ -10,6 +10,26 @@ if TYPE_CHECKING:
     from parser.schemas import ProductSchema
 
 
+class TextEncoder(ABC):
+    """Минимальный протокол локальной модели sentence-transformers."""
+
+    @abstractmethod
+    def encode(
+        self,
+        sentences: list[str],
+        normalize_embeddings: bool = ...,
+    ) -> Sequence[Sequence[float]]:
+        """Кодирует тексты в векторы.
+
+        Args:
+            sentences: Список текстов.
+            normalize_embeddings: Нормализовать ли векторы.
+
+        Returns:
+            Матрица векторов.
+        """
+
+
 class EmbeddingService(ABC):
     """Интерфейс сервиса генерации эмбеддингов."""
 

@@ -10,7 +10,7 @@ import asyncio
 from pathlib import Path
 from typing import Final
 
-from config import settings
+from config import llm_settings
 from database.db import init_db, session_factory
 from llm.embeddings import create_embedding_service
 from logger import setup_logger
@@ -96,7 +96,7 @@ async def run_parser(
     if not args.no_db:
         await init_db()
         repository = ProductRepository(session_factory)
-        embedding_service = create_embedding_service(settings)
+        embedding_service = create_embedding_service(llm_settings)
     async with BeautyServiceParser(
         catalog_url=args.url,
         max_pages=args.max_pages or None,

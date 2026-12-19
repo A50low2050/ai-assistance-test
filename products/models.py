@@ -9,7 +9,7 @@ from sqlalchemy import String, Text, Uuid
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-from config import settings
+from config import llm_settings
 
 
 class Base(DeclarativeBase):
@@ -28,4 +28,4 @@ class Product(Base):
     sku: Mapped[str | None] = mapped_column(String(128))
     description: Mapped[str] = mapped_column(Text, default="")
     characteristics: Mapped[dict[str, str]] = mapped_column(JSONB, default=dict)
-    embedding: Mapped[list[float] | None] = mapped_column(Vector(settings.EMBEDDING_DIM))
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(llm_settings.EMBEDDING_DIM))

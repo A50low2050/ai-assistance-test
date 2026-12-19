@@ -2,14 +2,11 @@
 
 from __future__ import annotations
 
-import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import aiohttp
 import httpx
-
-logger = logging.getLogger(__name__)
 
 RATE_LIMIT_HTTP_STATUSES = frozenset({429, 503})
 

@@ -5,35 +5,16 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
-import logging
 import math
 from collections.abc import Sequence
-from typing import Protocol, cast
+from typing import cast
 
-from config import Settings
-from llm.base import EmbeddingService
+from config import LLMSettings
+from llm.base import EmbeddingService, TextEncoder
+from logger import setup_logger
 from parser.schemas import ProductSchema
 
-logger = logging.getLogger(__name__)
-
-
-class _TextEncoder(Protocol):
-    """Минимальный протокол локальной модели sentence-transformers."""
-
-    def encode(
-        self,
-        sentences: list[str],
-        normalize_embeddings: bool = ...,
-    ) -> Sequence[Sequence[float]]:
-        """Кодирует тексты в векторы.
-
-        Args:
-            sentences: Список текстов.
-            normalize_embeddings: Нормализовать ли векторы.
-
-        Returns:
-            Матрица векторов.
-        """
+logger = setup_logger(__name__)
 
 
 def product_to_text(product: ProductSchema) -> str:
@@ -59,7 +40,7 @@ def product_to_text(product: ProductSchema) -> str:
 class HashEmbeddingService(EmbeddingService):
     """Детерминированный сервис эмбеддингов на основе хэширования.
 
-    Не требует внешних моделей и пригоден для тестов и лёгкого запуска.
+    Не требует внешних моделей и используется только в тестах.
     """
 
     def __init__(self, dim: int) -> None:
@@ -96,19 +77,20 @@ class HashEmbeddingService(EmbeddingService):
 class SentenceTransformerEmbeddingService(EmbeddingService):
     """Сервис эмбеддингов на основе локальной модели sentence-transformers."""
 
-    def __init__(self, model_name: str) -> None:
+    def __init__(self, model_name: str, token: str = "") -> None:
         """Загружает локальную модель.
 
         Args:
             model_name: Имя модели sentence-transformers.
+            token: Токен Hugging Face для загрузки модели.
         """
-        self._model = self._build_model(model_name)
+        self._model = self._build_model(model_name, token)
 
     @staticmethod
-    def _build_model(model_name: str) -> _TextEncoder:
+    def _build_model(model_name: str, token: str) -> TextEncoder:
         from sentence_transformers import SentenceTransformer
 
-        return cast(_TextEncoder, SentenceTransformer(model_name))
+        return cast(TextEncoder, SentenceTransformer(model_name, token=token or None))
 
     async def embed_products(self, products: Sequence[ProductSchema]) -> list[ProductSchema]:
         """Генерирует эмбеддинги для товаров и возвращает обогащённые объекты."""
@@ -124,17 +106,14 @@ class SentenceTransformerEmbeddingService(EmbeddingService):
         return [[float(value) for value in vector] for vector in raw]
 
 
-def create_embedding_service(config: Settings) -> EmbeddingService:
-    """Создаёт сервис эмбеддингов по конфигурации.
+def create_embedding_service(config: LLMSettings) -> EmbeddingService:
+    """Создаёт сервис эмбеддингов на основе модели sentence-transformers.
 
     Args:
-        config: Настройки приложения.
+        config: Настройки модели эмбеддингов.
 
     Returns:
         Сервис эмбеддингов.
     """
-    if config.EMBEDDING_MODEL == "hash":
-        logger.info("Используется хэш-эмбеддинг размерности %d", config.EMBEDDING_DIM)
-        return HashEmbeddingService(config.EMBEDDING_DIM)
     logger.info("Используется модель sentence-transformers: %s", config.EMBEDDING_MODEL)
-    return SentenceTransformerEmbeddingService(config.EMBEDDING_MODEL)
+    return SentenceTransformerEmbeddingService(config.EMBEDDING_MODEL, config.HF_TOKEN)

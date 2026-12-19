@@ -2,17 +2,17 @@
 
 from __future__ import annotations
 
-import logging
 from collections.abc import Sequence
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from logger import setup_logger
 from parser.schemas import ProductSchema
 from products.base import ProductRepository as BaseProductRepository
 from products.models import Product
 
-logger = logging.getLogger(__name__)
+logger = setup_logger(__name__)
 
 
 class ProductRepository(BaseProductRepository):
