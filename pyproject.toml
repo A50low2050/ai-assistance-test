@@ -15,6 +15,12 @@ python_version = "3.12"
 strict = true
 warn_unused_configs = true
 files = ["parser", "main.py", "logger.py", "config.py", "database", "products", "llm", "tests"]
+exclude = [
+    "^venv/",
+    "^env/",
+    "^env-example/",
+    "^output/",
+]
 
 [[tool.mypy.overrides]]
 module = ["bs4", "bs4.*", "sentence_transformers"]
