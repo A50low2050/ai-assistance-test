@@ -35,9 +35,5 @@ jobs:
 
       - name: Pytest
         env:
-          POSTGRES_HOST: localhost
-          POSTGRES_PORT: "5432"
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: postgres
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: pytest -v
