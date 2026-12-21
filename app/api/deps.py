@@ -60,4 +60,4 @@ def get_generation_service() -> GenerationService:
         model=llm_settings.LLM_MODEL,
         timeout=llm_settings.LLM_TIMEOUT_SECONDS,
     )
-    return GenerationService(client)
+    return GenerationService(get_context_service(), client)

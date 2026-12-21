@@ -19,7 +19,7 @@ services:
 
   app:
     build: .
-    container_name: fastapi_app
+    container_name: app
     restart: unless-stopped
     depends_on:
       db:
@@ -34,7 +34,7 @@ services:
       LLM_API_KEY: ${LLM_API_KEY}
       LLM_BASE_URL: ${LLM_BASE_URL}
     ports:
-      - "8000:8000"
+      - "8025:8025"
 
 volumes:
   postgres_data:

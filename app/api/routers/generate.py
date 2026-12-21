@@ -18,14 +18,14 @@ async def generate(
     request: GenerateRequest,
     service: Annotated[GenerationService, Depends(get_generation_service)],
 ) -> GenerateResponse:
-    """Генерирует ответ модели на основе контекста.
+    """Генерирует ответ модели, самостоятельно получая контекст из БД.
 
     Args:
-        request: Вопрос пользователя и контекст.
+        request: Вопрос пользователя.
         service: Сервис генерации.
 
     Returns:
         Ответ модели.
     """
-    answer = await service.generate(request.query, request.context)
+    answer = await service.generate(request.query)
     return GenerateResponse(answer=answer)

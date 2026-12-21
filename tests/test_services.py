@@ -48,11 +48,14 @@ async def test_context_service_returns_products() -> None:
 
 
 async def test_generation_service_returns_answer() -> None:
+    context_service = MagicMock()
+    context_service.get_context = AsyncMock(return_value=[_ITEM])
     client = MagicMock()
     client.generate = AsyncMock(return_value="ответ")
-    service = GenerationService(client)
+    service = GenerationService(context_service, client)
 
-    answer = await service.generate("вопрос", ["контекст"])
+    answer = await service.generate("вопрос")
 
     assert answer == "ответ"
+    context_service.get_context.assert_awaited_once_with("вопрос")
     client.generate.assert_awaited_once()

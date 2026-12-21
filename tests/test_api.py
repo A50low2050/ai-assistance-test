@@ -62,7 +62,7 @@ def test_generate_endpoint_returns_answer() -> None:
     app.dependency_overrides[get_generation_service] = lambda: service
     try:
         with TestClient(app) as client:
-            response = client.post("/v1/generate", json={"query": "вопрос", "context": []})
+            response = client.post("/v1/generate", json={"query": "вопрос"})
     finally:
         app.dependency_overrides.clear()
 

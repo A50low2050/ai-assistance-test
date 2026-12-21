@@ -14,7 +14,7 @@ known-first-party = ["app", "parser", "tests"]
 python_version = "3.12"
 strict = true
 warn_unused_configs = true
-files = ["app", "parser", "main.py", "tests"]
+files = ["app", "parser", "tests"]
 exclude = [
     "^venv/",
     "^env/",

@@ -6,35 +6,44 @@ on:
   pull_request:
 
 jobs:
-  build-and-test:
-    name: Build image and run checks
+  lint-and-test:
+    name: Lint, type-check, tests and build
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Build Docker image
-        run: docker build -t ai-assistance-test .
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
 
       - name: Ruff format check
-        run: docker run --rm ai-assistance-test ruff format --check .
+        run: ruff format --check .
 
       - name: Ruff lint
-        run: docker run --rm ai-assistance-test ruff check .
+        run: ruff check .
 
       - name: Mypy type check
-        run: docker run --rm ai-assistance-test mypy
+        run: mypy
 
       - name: Pytest
-        run: |
-          docker run --rm \
-            -e POSTGRES_HOST=localhost \
-            -e POSTGRES_PORT=5432 \
-            -e POSTGRES_USER=postgres \
-            -e POSTGRES_PASSWORD=postgres \
-            -e POSTGRES_DB=postgres \
-            -e HF_TOKEN=dummy \
-            -e LLM_API_KEY=dummy \
-            -e LLM_BASE_URL=dummy \
-            ai-assistance-test pytest -v
+        env:
+          POSTGRES_HOST: localhost
+          POSTGRES_PORT: "5432"
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+          HF_TOKEN: dummy
+          LLM_API_KEY: dummy
+          LLM_BASE_URL: dummy
+        run: pytest -v
+
+      - name: Build Docker image
+        run: docker build -t ai-assistance-test .

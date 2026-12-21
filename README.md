@@ -30,10 +30,10 @@ docker compose up -d --build
 
 | Что | Адрес |
 |-----|-------|
-| API | http://localhost:8000 |
-| Интерактивная документация (Swagger UI) | http://localhost:8000/docs |
-| Альтернативная документация (ReDoc) | http://localhost:8000/redoc |
-| Проверка статуса | http://localhost:8000/v1/health |
+| API | http://localhost:8025 |
+| Интерактивная документация (Swagger UI) | http://localhost:8025/docs |
+| Альтернативная документация (ReDoc) | http://localhost:8025/redoc |
+| Проверка статуса | http://localhost:8025/v1/health |
 
 Основные маршруты API:
 
@@ -41,7 +41,7 @@ docker compose up -d --build
 |-------|------|------------|
 | `GET`  | `/v1/health`   | проверка статуса сервиса |
 | `POST` | `/v1/context`  | получение контекста (товаров) из БД |
-| `POST` | `/v1/generate` | генерация ответа моделью ИИ |
+| `POST` | `/v1/generate` | генерация ответа моделью ИИ (контекст берётся из БД автоматически) |
 
 Остановить контейнеры (с удалением данных):
 
@@ -63,7 +63,7 @@ python -m venv .venv
 # Linux/macOS:
 source .venv/bin/activate
 
-pip install -r requirements-dev.txt
+pip install -r requirements.txt
 pre-commit install
 ```
 
@@ -78,20 +78,20 @@ docker compose up -d db
 ### Запуск API
 
 ```bash
-uvicorn app.main:app --reload
+uvicorn app.main:app --reload --port 8025
 ```
 
-Документация доступна на http://localhost:8000/docs.
+Документация доступна на http://localhost:8025/docs.
 
 ### Запуск парсера
 
 Сбор всех товаров со всех страниц каталога:
 
 ```bash
-python -m main --max-pages 0 --concurrency 10
+python -m parser.main --max-pages 0 --concurrency 10
 ```
 
-Без БД (только JSON): `python -m main --max-pages 0 --no-db`.
+Без БД (только JSON): `python -m parser.main --max-pages 0 --no-db`.
 
 | Параметр | Описание | По умолчанию |
 |----------|----------|--------------|
@@ -113,8 +113,8 @@ pytest -v              # тесты
 
 ## CI и pre-commit
 
-- **GitHub Actions** (`.github/workflows/ci.yml`) — собирает Docker-образ и
-  запускает через него `ruff format --check`, `ruff check`, `mypy` и `pytest`.
+- **GitHub Actions** (`.github/workflows/ci.yml`) — `ruff format --check`,
+  `ruff check`, `mypy`, `pytest` и сборка Docker-образа.
 - **pre-commit** (`.pre-commit-config.yaml`) — `ruff format`, `ruff check --fix`
   и `mypy` перед каждым коммитом (после `pre-commit install`).
 
@@ -123,7 +123,7 @@ pytest -v              # тесты
 Приложение (`app/`):
 
 - `core/` — конфигурация (`config.py`) и логгер (`logger.py`).
-- `core/database/` — `base.py` (декларативный `Base`), `db.py` (движок и сессии).
+- `database/` — `base.py` (декларативный `Base`), `db.py` (движок и сессии).
 - `models/` — ORM-модели (`products.py`).
 - `repositories/` — интерфейс (`base.py`) и реализация (`product_repository.py`).
 - `services/` — сервисы продуктов, контекста и генерации.
@@ -133,6 +133,7 @@ pytest -v              # тесты
 
 Парсер (`parser/`):
 
+- `main.py` — точка входа CLI (`python -m parser.main`).
 - `base.py` — абстрактный `BaseParser`.
 - `beauty_service.py` — парсер beautyservice.ru.
 - `exceptions.py` — исключения и контекстный менеджер получения страниц.

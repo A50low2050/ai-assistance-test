@@ -1,6 +1,6 @@
 """Точка входа: запуск асинхронного парсера каталога товаров.
 
-Запуск: ``python -m main`` (из корня проекта) либо ``python main.py``.
+Запуск: ``python -m parser.main`` (из корня проекта).
 """
 
 from __future__ import annotations
