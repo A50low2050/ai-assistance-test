@@ -3,14 +3,23 @@
 from __future__ import annotations
 
 import uuid
-from unittest.mock import AsyncMock, MagicMock
+from collections.abc import Iterator
+from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.api.deps import get_context_service, get_generation_service
 from app.llm.errors import LLMRateLimited
 from app.main import app
 from app.schemas.products import ProductResponse
+
+
+@pytest.fixture(autouse=True)
+def _mock_init_db() -> Iterator[None]:
+    with patch("app.main.init_db", new=AsyncMock()):
+        yield
+
 
 _ITEM = ProductResponse(
     id=uuid.UUID("00000000-0000-0000-0000-000000000001"),

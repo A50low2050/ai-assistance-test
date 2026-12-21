@@ -1,15 +1,57 @@
-# Асинхронный парсер каталога товаров
+# AI Assistance Test
 
-Высоконагруженный асинхронный парсер каталога товаров на `asyncio` + `aiohttp`.
-Собирает с каждой карточки товара: название, цену, остаток, артикул, описание
-и характеристики, валидирует их через `pydantic`, генерирует эмбеддинги и
-сохраняет данные пакетами в PostgreSQL 17 с pgvector (а также в JSON).
+Асинхронный проект из двух частей:
 
-Целевой ресурс: https://beautyservice.ru/catalog/dlya_volos/kraska_dlya_volos/
+1. **Парсер каталога** товаров (beautyservice.ru) на `asyncio` + `aiohttp`:
+   собирает название, цену, остаток, артикул, описание и характеристики,
+   генерирует эмбеддинги и сохраняет данные в PostgreSQL 17 + pgvector.
+2. **REST API** на FastAPI для получения контекста из БД и генерации ответов
+   через LLM (qwen/qwen3.5-9b, OpenAI-совместимый API Polza).
 
-## Установка
+Целевой ресурс парсера: https://beautyservice.ru/catalog/dlya_volos/kraska_dlya_volos/
 
-Требуется Python 3.12 и Docker.
+## Запуск через Docker (рекомендуется)
+
+Требуется Docker и Docker Compose.
+
+```bash
+git clone https://github.com/A50low2050/ai-assistance-test.git
+cd ai-assistance-test
+
+cp .env.example .env   # заполните значения (POSTGRES_*, HF_TOKEN, LLM_API_KEY, LLM_BASE_URL)
+
+docker compose up -d --build
+```
+
+Поднимутся два контейнера: PostgreSQL (`db`) и FastAPI-приложение (`app`),
+которое стартует после того, как база станет здоровой.
+
+После запуска:
+
+| Что | Адрес |
+|-----|-------|
+| API | http://localhost:8000 |
+| Интерактивная документация (Swagger UI) | http://localhost:8000/docs |
+| Альтернативная документация (ReDoc) | http://localhost:8000/redoc |
+| Проверка статуса | http://localhost:8000/v1/health |
+
+Основные маршруты API:
+
+| Метод | Путь | Назначение |
+|-------|------|------------|
+| `GET`  | `/v1/health`   | проверка статуса сервиса |
+| `POST` | `/v1/context`  | получение контекста (товаров) из БД |
+| `POST` | `/v1/generate` | генерация ответа моделью ИИ |
+
+Остановить контейнеры (с удалением данных):
+
+```bash
+docker compose down -v
+```
+
+## Локальная разработка (без Docker)
+
+Требуется Python 3.12 и Docker (для PostgreSQL).
 
 ```bash
 git clone https://github.com/A50low2050/ai-assistance-test.git
@@ -21,29 +63,29 @@ python -m venv .venv
 # Linux/macOS:
 source .venv/bin/activate
 
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 pre-commit install
 ```
 
-Скопируйте `.env.example` в `.env` и заполните значения (или оставьте значения
-по умолчанию из `config.py`).
+Скопируйте `.env.example` в `.env` и заполните значения.
 
-## База данных
-
-PostgreSQL 17 с расширением pgvector поднимается через docker-compose:
+### База данных
 
 ```bash
-docker-compose up -d
+docker compose up -d db
 ```
 
-Переменные подключения задаются в `.env` с префиксом `POSTGRES_`, модель
-эмбеддингов — через `EMBEDDING_MODEL` (по умолчанию `hash` — лёгкий
-детерминированный эмбеддинг без внешних моделей; для реальных векторов
-укажите имя модели sentence-transformers и установите `sentence-transformers`).
+### Запуск API
 
-## Запуск
+```bash
+uvicorn app.main:app --reload
+```
 
-Сбор всех товаров со всех страниц каталога и сохранение в БД пакетами по 20:
+Документация доступна на http://localhost:8000/docs.
+
+### Запуск парсера
+
+Сбор всех товаров со всех страниц каталога:
 
 ```bash
 python -m main --max-pages 0 --concurrency 10
@@ -51,15 +93,14 @@ python -m main --max-pages 0 --concurrency 10
 
 Без БД (только JSON): `python -m main --max-pages 0 --no-db`.
 
-| Параметр         | Описание                                              | По умолчанию |
-|------------------|-------------------------------------------------------|--------------|
-| `--url`          | URL каталога                                          | целевой URL  |
-| `--max-pages`    | максимум страниц каталога (`0` — без ограничения)     | `1`          |
-| `--max-products` | максимум товаров (`0` — без ограничения)              | `0`          |
-| `--concurrency`  | число одновременных запросов (semaphore)              | `5`          |
-| `--retries`      | число повторных попыток при сетевой ошибке            | `3`          |
-| `--timeout`      | таймаут одного запроса, сек                           | `20`         |
-| `--output`       | путь к выходному JSON                                 | `output/products.json` |
+| Параметр | Описание | По умолчанию |
+|----------|----------|--------------|
+| `--url` | URL каталога | целевой URL |
+| `--max-pages` | максимум страниц каталога (`0` — без ограничения) | `1` |
+| `--max-products` | максимум товаров (`0` — без ограничения) | `0` |
+| `--concurrency` | число одновременных запросов | `5` |
+| `--timeout` | таймаут одного запроса, сек | `20` |
+| `--output` | путь к выходному JSON | `output/products.json` |
 
 ## Проверка кода
 
@@ -72,28 +113,33 @@ pytest -v              # тесты
 
 ## CI и pre-commit
 
-Проверки запускаются автоматически:
-
-- **GitHub Actions** (`.github/workflows/ci.yml`) — `ruff format --check`,
-  `ruff check`, `mypy` и `pytest` на push в ветки `main`/`dev` и в pull request.
+- **GitHub Actions** (`.github/workflows/ci.yml`) — собирает Docker-образ и
+  запускает через него `ruff format --check`, `ruff check`, `mypy` и `pytest`.
 - **pre-commit** (`.pre-commit-config.yaml`) — `ruff format`, `ruff check --fix`
   и `mypy` перед каждым коммитом (после `pre-commit install`).
 
-## Структура
+## Структура проекта
 
-Вся бизнес-логика находится в директории `parser/`:
+Приложение (`app/`):
 
-- `base.py` — абстрактный класс `BaseParser` (шаблонный метод).
-- `beauty_service.py` — конкретный парсер beautyservice.ru.
-- `schemas.py` — pydantic-схемы.
-- `exceptions.py` — исключения и асинхронный контекстный менеджер с retry.
-- `utils.py` — HTTP-клиент, семафор, нормализация значений, декоратор замера времени.
+- `core/` — конфигурация (`config.py`) и логгер (`logger.py`).
+- `core/database/` — `base.py` (декларативный `Base`), `db.py` (движок и сессии).
+- `models/` — ORM-модели (`products.py`).
+- `repositories/` — интерфейс (`base.py`) и реализация (`product_repository.py`).
+- `services/` — сервисы продуктов, контекста и генерации.
+- `llm/` — эмбеддинги, промпты, клиент Polza и доменные ошибки.
+- `api/` — зависимости (`deps.py`), обработчики ошибок и маршруты (`routers/`).
+- `schemas/` — Pydantic v2 DTO (контракты API).
 
-Инфраструктура хранения данных:
+Парсер (`parser/`):
 
-- `config.py` — конфигурация на pydantic-settings.
-- `database/db.py` — асинхронный движок SQLAlchemy и инициализация БД.
-- `products/` — интерфейс (`base.py`), модель (`models.py`) и репозиторий (`repository.py`).
-- `llm/` — интерфейс (`base.py`) и реализации (`embeddings.py`) сервиса эмбеддингов.
-- `docker-compose.yml` — PostgreSQL 17 + pgvector.
-- `logger.py` — настройка логгера.
+- `base.py` — абстрактный `BaseParser`.
+- `beauty_service.py` — парсер beautyservice.ru.
+- `exceptions.py` — исключения и контекстный менеджер получения страниц.
+- `utils.py` — HTTP-клиент, семафор, нормализация, декоратор замера времени.
+
+Инфраструктура:
+
+- `docker-compose.yml` — PostgreSQL 17 + pgvector и FastAPI-приложение.
+- `Dockerfile` — образ приложения на Python 3.12.
+- `.dockerignore` — исключения для контекста сборки образа.
