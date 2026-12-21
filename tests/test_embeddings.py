@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from llm.embeddings import HashEmbeddingService, product_to_text
-from parser.schemas import ProductSchema
+from app.llm.embeddings import HashEmbeddingService, product_to_text
+from app.schemas.products import ProductSchema
 
 
 def test_product_to_text_serializes_fields() -> None:

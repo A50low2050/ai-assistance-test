@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, Mock
 
-from parser.schemas import ProductSchema
-from products.repository import ProductRepository
+from app.repositories.product_repository import ProductRepository
+from app.schemas.products import ProductSchema
 
 
 async def test_add_batch_persists_via_session() -> None:

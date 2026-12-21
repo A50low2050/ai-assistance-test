@@ -1,6 +1,8 @@
-"""Pydantic-схемы для строгой типизации и валидации данных о товарах."""
+"""Pydantic-схемы товаров."""
 
 from __future__ import annotations
+
+import uuid
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -29,3 +31,17 @@ class ProductSchema(BaseModel):
         default=None,
         description="Векторное представление товара",
     )
+
+
+class ProductResponse(BaseModel):
+    """DTO товара для API-ответов."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    name: str
+    price: str | None
+    stock: str | None
+    sku: str | None
+    description: str
+    characteristics: dict[str, str]

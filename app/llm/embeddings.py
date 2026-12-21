@@ -9,10 +9,10 @@ import math
 from collections.abc import Sequence
 from typing import cast
 
-from config import LLMSettings
-from llm.base import EmbeddingService, TextEncoder
-from logger import setup_logger
-from parser.schemas import ProductSchema
+from app.core.config import LLMSettings
+from app.core.logger import setup_logger
+from app.llm.base import EmbeddingService, TextEncoder
+from app.schemas.products import ProductSchema
 
 logger = setup_logger(__name__)
 
@@ -51,10 +51,14 @@ class HashEmbeddingService(EmbeddingService):
         """
         self._dim = dim
 
+    async def embed_texts(self, texts: Sequence[str]) -> list[list[float]]:
+        """Генерирует векторы для списка текстов."""
+        return self._embed(texts)
+
     async def embed_products(self, products: Sequence[ProductSchema]) -> list[ProductSchema]:
         """Генерирует эмбеддинги для товаров и возвращает обогащённые объекты."""
         texts = [product_to_text(product) for product in products]
-        vectors = self._embed(texts)
+        vectors = await self.embed_texts(texts)
         enriched = list(products)
         for product, vector in zip(enriched, vectors, strict=True):
             product.embedding = vector
@@ -92,10 +96,14 @@ class SentenceTransformerEmbeddingService(EmbeddingService):
 
         return cast(TextEncoder, SentenceTransformer(model_name, token=token or None))
 
+    async def embed_texts(self, texts: Sequence[str]) -> list[list[float]]:
+        """Генерирует векторы для списка текстов."""
+        return await asyncio.to_thread(self._encode, list(texts))
+
     async def embed_products(self, products: Sequence[ProductSchema]) -> list[ProductSchema]:
         """Генерирует эмбеддинги для товаров и возвращает обогащённые объекты."""
         texts = [product_to_text(product) for product in products]
-        vectors = await asyncio.to_thread(self._encode, texts)
+        vectors = await self.embed_texts(texts)
         enriched = list(products)
         for product, vector in zip(enriched, vectors, strict=True):
             product.embedding = vector

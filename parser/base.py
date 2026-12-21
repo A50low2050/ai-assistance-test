@@ -10,17 +10,17 @@ from collections.abc import AsyncIterator
 from types import TracebackType
 from typing import Final, Self
 
-from llm.base import EmbeddingService
-from logger import setup_logger
+from app.core.logger import setup_logger
+from app.llm.base import EmbeddingService
+from app.repositories.base import ProductRepository
+from app.schemas.products import ProductSchema
 from parser.exceptions import RATE_LIMIT_HTTP_STATUSES, ParserError, ParserHTTPError
-from parser.schemas import ProductSchema
 from parser.utils import (
     DEFAULT_SEMAPHORE_LIMIT,
     DEFAULT_TIMEOUT_SECONDS,
     Fetcher,
     measure_time,
 )
-from products.base import ProductRepository
 
 MIN_PAGE_SLEEP_SECONDS: Final = 1.5
 MAX_PAGE_SLEEP_SECONDS: Final = 3.5

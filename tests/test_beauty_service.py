@@ -7,9 +7,9 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from app.schemas.products import ProductSchema
 from parser.beauty_service import BeautyServiceParser
 from parser.exceptions import ParserConnectionError, ParserHTTPError, ParserParseError
-from parser.schemas import ProductSchema
 from tests.fixtures import (
     CATALOG_PAGE_1_HTML,
     CATALOG_PAGE_2_HTML,

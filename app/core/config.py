@@ -8,7 +8,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class LLMSettings(BaseSettings):
-    """Настройки модели эмбеддингов."""
+    """Настройки моделей ИИ: эмбеддинги и генерация."""
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -19,6 +19,10 @@ class LLMSettings(BaseSettings):
     EMBEDDING_MODEL: str = "intfloat/multilingual-e5-small"
     EMBEDDING_DIM: int = 384
     HF_TOKEN: str
+    LLM_API_KEY: str
+    LLM_BASE_URL: str = ""
+    LLM_MODEL: str = "qwen/qwen3.5-9b"
+    LLM_TIMEOUT_SECONDS: float = 60.0
 
 
 class Settings(BaseSettings):

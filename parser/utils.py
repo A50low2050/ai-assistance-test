@@ -14,11 +14,11 @@ from typing import TYPE_CHECKING, Final, Self
 
 import aiohttp
 
-from logger import setup_logger
+from app.core.logger import setup_logger
 from parser.exceptions import network_error_guard
 
 if TYPE_CHECKING:
-    from parser.schemas import ProductSchema
+    from app.schemas.products import ProductSchema
 
 DEFAULT_TIMEOUT_SECONDS: Final = 20.0
 DEFAULT_SEMAPHORE_LIMIT: Final = 5

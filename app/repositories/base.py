@@ -7,7 +7,8 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from parser.schemas import ProductSchema
+    from app.models.products import Product
+    from app.schemas.products import ProductSchema
 
 
 class ProductRepository(ABC):
@@ -30,4 +31,16 @@ class ProductRepository(ABC):
 
         Returns:
             Множество артикулов, найденных в базе данных.
+        """
+
+    @abstractmethod
+    async def search_similar(self, embedding: Sequence[float], limit: int) -> list[Product]:
+        """Ищет товары по косинусной близости эмбеддингов.
+
+        Args:
+            embedding: Вектор запроса.
+            limit: Максимальное число результатов.
+
+        Returns:
+            Список товаров, отсортированный по близости.
         """

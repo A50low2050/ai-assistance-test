@@ -1,4 +1,4 @@
-"""Интерфейс сервиса генерации эмбеддингов."""
+"""Интерфейсы LLM-слоя."""
 
 from __future__ import annotations
 
@@ -7,11 +7,11 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from parser.schemas import ProductSchema
+    from app.schemas.products import ProductSchema
 
 
 class TextEncoder(ABC):
-    """Минимальный протокол локальной модели sentence-transformers."""
+    """Минимальный интерфейс локальной модели sentence-transformers."""
 
     @abstractmethod
     def encode(
@@ -32,6 +32,17 @@ class TextEncoder(ABC):
 
 class EmbeddingService(ABC):
     """Интерфейс сервиса генерации эмбеддингов."""
+
+    @abstractmethod
+    async def embed_texts(self, texts: Sequence[str]) -> list[list[float]]:
+        """Генерирует векторы для списка текстов.
+
+        Args:
+            texts: Список текстов.
+
+        Returns:
+            Список векторов.
+        """
 
     @abstractmethod
     async def embed_products(self, products: Sequence[ProductSchema]) -> list[ProductSchema]:

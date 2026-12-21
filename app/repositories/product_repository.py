@@ -7,10 +7,10 @@ from collections.abc import Sequence
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from logger import setup_logger
-from parser.schemas import ProductSchema
-from products.base import ProductRepository as BaseProductRepository
-from products.models import Product
+from app.core.logger import setup_logger
+from app.models.products import Product
+from app.repositories.base import ProductRepository as BaseProductRepository
+from app.schemas.products import ProductSchema
 
 logger = setup_logger(__name__)
 
@@ -54,6 +54,25 @@ class ProductRepository(BaseProductRepository):
         async with self._session_factory() as session:
             result = await session.execute(select(Product.sku).where(Product.sku.in_(skus)))
             return {sku for (sku,) in result.all() if sku is not None}
+
+    async def search_similar(self, embedding: Sequence[float], limit: int) -> list[Product]:
+        """Ищет товары по косинусной близости эмбеддингов.
+
+        Args:
+            embedding: Вектор запроса.
+            limit: Максимальное число результатов.
+
+        Returns:
+            Список товаров, отсортированный по близости.
+        """
+        async with self._session_factory() as session:
+            result = await session.execute(
+                select(Product)
+                .where(Product.embedding.is_not(None))
+                .order_by(Product.embedding.cosine_distance(embedding))
+                .limit(limit)
+            )
+            return list(result.scalars())
 
     @staticmethod
     def _to_model(product: ProductSchema) -> Product:

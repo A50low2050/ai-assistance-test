@@ -10,19 +10,19 @@ import asyncio
 from pathlib import Path
 from typing import Final
 
-from config import llm_settings
-from database.db import init_db, session_factory
-from llm.embeddings import create_embedding_service
-from logger import setup_logger
+from app.core.config import llm_settings
+from app.core.logger import setup_logger
+from app.database.db import init_db, session_factory
+from app.llm.embeddings import create_embedding_service
+from app.repositories.product_repository import ProductRepository
+from app.schemas.products import ProductSchema
 from parser.beauty_service import CATALOG_URL, BeautyServiceParser
-from parser.schemas import ProductSchema
 from parser.utils import (
     DEFAULT_SEMAPHORE_LIMIT,
     DEFAULT_TIMEOUT_SECONDS,
     save_links,
     save_products,
 )
-from products.repository import ProductRepository
 
 logger = setup_logger("main")
 

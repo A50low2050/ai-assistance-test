@@ -8,10 +8,11 @@ from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup
 
-from llm.base import EmbeddingService
+from app.llm.base import EmbeddingService
+from app.repositories.base import ProductRepository
+from app.schemas.products import ProductSchema
 from parser.base import BaseParser
 from parser.exceptions import RATE_LIMIT_HTTP_STATUSES, ParserHTTPError, ParserParseError
-from parser.schemas import ProductSchema
 from parser.utils import (
     DEFAULT_SEMAPHORE_LIMIT,
     DEFAULT_TIMEOUT_SECONDS,
@@ -20,7 +21,6 @@ from parser.utils import (
     parse_price,
     parse_stock,
 )
-from products.base import ProductRepository
 
 CATALOG_URL: Final = "https://beautyservice.ru/catalog/dlya_volos/kraska_dlya_volos/"
 

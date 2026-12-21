@@ -5,8 +5,8 @@ from __future__ import annotations
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 
-from config import settings
-from products.models import Base
+from app.core.config import settings
+from app.database.base import Base
 
 engine: AsyncEngine = create_async_engine(settings.database_url, echo=False)
 session_factory = async_sessionmaker(engine, expire_on_commit=False)

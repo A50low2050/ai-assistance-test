@@ -15,10 +15,11 @@ repos:
           - httpx
           - pydantic
           - pydantic-settings
-          - tenacity
           - beautifulsoup4
           - lxml
           - types-beautifulsoup4
           - sqlalchemy
           - pgvector
           - pytest
+          - fastapi
+          - openai

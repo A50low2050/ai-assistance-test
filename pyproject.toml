@@ -8,13 +8,13 @@ select = ["E", "F", "W", "I", "UP", "B", "C4", "SIM"]
 ignore = []
 
 [tool.ruff.lint.isort]
-known-first-party = ["config", "database", "llm", "logger", "parser", "products"]
+known-first-party = ["app", "parser", "tests"]
 
 [tool.mypy]
 python_version = "3.12"
 strict = true
 warn_unused_configs = true
-files = ["parser", "main.py", "logger.py", "config.py", "database", "products", "llm", "tests"]
+files = ["app", "parser", "main.py", "tests"]
 exclude = [
     "^venv/",
     "^env/",

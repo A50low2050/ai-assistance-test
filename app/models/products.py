@@ -1,4 +1,4 @@
-"""Модели данных SQLAlchemy."""
+"""Модель товара."""
 
 from __future__ import annotations
 
@@ -7,13 +7,10 @@ import uuid
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import String, Text, Uuid
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column
 
-from config import llm_settings
-
-
-class Base(DeclarativeBase):
-    """Базовый класс декларативных моделей."""
+from app.core.config import llm_settings
+from app.database.base import Base
 
 
 class Product(Base):

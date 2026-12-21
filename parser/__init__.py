@@ -1,5 +1,6 @@
 """Пакет асинхронных парсеров каталогов товаров."""
 
+from app.schemas.products import ProductSchema
 from parser.base import BaseParser
 from parser.beauty_service import CATALOG_URL, BeautyServiceParser
 from parser.exceptions import (
@@ -11,7 +12,6 @@ from parser.exceptions import (
     ParserValidationError,
     network_error_guard,
 )
-from parser.schemas import ProductSchema
 
 __all__ = [
     "BaseParser",
