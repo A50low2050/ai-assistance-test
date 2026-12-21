@@ -1,4 +1,4 @@
-FROM python:3.12-alpine AS deps
+FROM python:3.12-slim AS deps
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -11,13 +11,6 @@ RUN pip install --upgrade pip && \
 
 COPY requirements.txt ./
 RUN pip install -r requirements.txt
-
-FROM deps AS test
-
-COPY app ./app
-COPY parser ./parser
-COPY tests ./tests
-COPY pyproject.toml ./
 
 FROM python:3.12-slim
 

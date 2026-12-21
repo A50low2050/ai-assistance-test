@@ -72,7 +72,7 @@ pre-commit install
 ### База данных
 
 ```bash
-docker compose up -d db
+docker compose up -d ai-assistance-test
 ```
 
 ### Запуск API
