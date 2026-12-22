@@ -11,7 +11,7 @@ class ContextRequest(BaseModel):
     """Запрос на получение контекста."""
 
     query: str = Field(..., min_length=1, description="Поисковый запрос")
-    limit: int = Field(default=5, ge=1, le=50, description="Максимум товаров в контексте")
+    limit: int = Field(default=3, ge=1, le=50, description="Максимум товаров в контексте")
 
 
 class ContextResponse(BaseModel):

@@ -22,7 +22,7 @@ class ContextService:
         self._product_service = product_service
         self._embedding_service = embedding_service
 
-    async def get_context(self, query: str, limit: int = 5) -> list[ProductResponse]:
+    async def get_context(self, query: str, limit: int = 3) -> list[ProductResponse]:
         """Возвращает список товаров, релевантных запросу.
 
         Args:

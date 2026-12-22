@@ -7,12 +7,14 @@ import hashlib
 import json
 import math
 from collections.abc import Sequence
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
-from app.core.config import LLMSettings
 from app.core.logger import setup_logger
 from app.llm.base import EmbeddingService, TextEncoder
 from app.schemas.products import ProductSchema
+
+if TYPE_CHECKING:
+    from app.core.config import LLMSettings
 
 logger = setup_logger(__name__)
 
