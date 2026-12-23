@@ -1,52 +1,87 @@
-"""Сервис товаров."""
+"""Сервис товаров: поиск по контексту и генерация ответов."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.llm.base import EmbeddingService
+from app.llm.polza_client import PolzaClient
+from app.llm.prompts import build_messages
 from app.repositories.base import ProductRepository
-from app.schemas.products import ProductResponse, ProductSchema
+from app.schemas.products import ProductResponse
 
 
 class ProductService:
-    """Бизнес-логика работы с товарами."""
+    """Бизнес-логика работы с товарами: поиск и генерация."""
 
-    def __init__(self, repository: ProductRepository) -> None:
+    def __init__(
+        self,
+        repository: ProductRepository,
+        embedding_service: EmbeddingService,
+        llm_client: PolzaClient,
+    ) -> None:
         """Создаёт сервис.
 
         Args:
             repository: Репозиторий товаров.
+            embedding_service: Сервис эмбеддингов.
+            llm_client: Клиент LLM для генерации.
         """
         self._repository = repository
+        self._embedding_service = embedding_service
+        self._llm_client = llm_client
 
-    async def add_batch(self, products: Sequence[ProductSchema]) -> None:
-        """Сохраняет список товаров.
-
-        Args:
-            products: Список товаров.
-        """
-        await self._repository.add_batch(products)
-
-    async def find_existing_skus(self, skus: Sequence[str]) -> set[str]:
-        """Возвращает артикулы, уже имеющиеся в базе данных.
-
-        Args:
-            skus: Список артикулов.
-
-        Returns:
-            Множество артикулов из базы данных.
-        """
-        return await self._repository.find_existing_skus(skus)
-
-    async def search_similar(self, embedding: Sequence[float], limit: int) -> list[ProductResponse]:
-        """Ищет похожие товары по вектору.
+    async def search(
+        self,
+        session: AsyncSession,
+        query: str,
+        limit: int = 3,
+    ) -> list[ProductResponse]:
+        """Ищет товары, релевантные запросу.
 
         Args:
-            embedding: Вектор запроса.
+            session: Асинхронная сессия БД.
+            query: Поисковый запрос.
             limit: Максимальное число результатов.
 
         Returns:
-            Список DTO товаров, отсортированный по близости.
+            Список DTO товаров.
         """
-        products = await self._repository.search_similar(embedding, limit)
+        vectors = await self._embedding_service.embed_texts([query])
+        products = await self._repository.search_similar(session, vectors[0], limit)
         return [ProductResponse.model_validate(product) for product in products]
+
+    async def generate(self, session: AsyncSession, query: str) -> str:
+        """Генерирует ответ модели, используя найденный контекст.
+
+        Args:
+            session: Асинхронная сессия БД.
+            query: Вопрос пользователя.
+
+        Returns:
+            Текст ответа модели.
+        """
+        items = await self.search(session, query)
+        context_texts = [self._format_item(item) for item in items]
+        messages = build_messages(query, context_texts)
+        return await self._llm_client.generate(messages)
+
+    @staticmethod
+    def _format_item(item: ProductResponse) -> str:
+        """Преобразует товар в текстовую строку контекста.
+
+        Args:
+            item: DTO товара.
+
+        Returns:
+            Текстовое описание товара.
+        """
+        parts = [f"Название: {item.name}"]
+        if item.description:
+            parts.append(f"Описание: {item.description}")
+        if item.price is not None:
+            parts.append(f"Цена: {item.price}")
+        if item.characteristics:
+            chars = ", ".join(f"{key}: {value}" for key, value in item.characteristics.items())
+            parts.append(f"Характеристики: {chars}")
+        return "\n".join(parts)

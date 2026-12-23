@@ -1,14 +1,12 @@
-"""Тесты сервисов приложения с моками зависимостей."""
+"""Тесты сервиса товаров с моками зависимостей."""
 
 from __future__ import annotations
 
 import uuid
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.repositories.base import ProductRepository
-from app.schemas.products import ProductResponse, ProductSchema
-from app.services.context_service import ContextService
-from app.services.generation_service import GenerationService
+from app.schemas.products import ProductResponse
 from app.services.products import ProductService
 
 _ITEM = ProductResponse(
@@ -22,40 +20,34 @@ _ITEM = ProductResponse(
 )
 
 
-async def test_product_service_add_batch_delegates() -> None:
+async def test_search_returns_products() -> None:
+    session = MagicMock()
     repository = MagicMock(spec=ProductRepository)
-    repository.add_batch = AsyncMock()
-    service = ProductService(repository)
-    products = [ProductSchema(name="Товар")]
-
-    await service.add_batch(products)
-
-    repository.add_batch.assert_awaited_once_with(products)
-
-
-async def test_context_service_returns_products() -> None:
-    product_service = MagicMock()
-    product_service.search_similar = AsyncMock(return_value=[_ITEM])
+    repository.search_similar = AsyncMock(return_value=[MagicMock()])
     embedding_service = MagicMock()
     embedding_service.embed_texts = AsyncMock(return_value=[[0.1, 0.2, 0.3]])
-    service = ContextService(product_service, embedding_service)
+    service = ProductService(repository, embedding_service, MagicMock())
 
-    items = await service.get_context("запрос", limit=3)
+    with patch("app.services.products.ProductResponse.model_validate", return_value=_ITEM):
+        items = await service.search(session, "запрос", limit=3)
 
     embedding_service.embed_texts.assert_awaited_once_with(["запрос"])
-    product_service.search_similar.assert_awaited_once_with([0.1, 0.2, 0.3], 3)
+    repository.search_similar.assert_awaited_once_with(session, [0.1, 0.2, 0.3], 3)
     assert items == [_ITEM]
 
 
-async def test_generation_service_returns_answer() -> None:
-    context_service = MagicMock()
-    context_service.get_context = AsyncMock(return_value=[_ITEM])
-    client = MagicMock()
-    client.generate = AsyncMock(return_value="ответ")
-    service = GenerationService(context_service, client)
+async def test_generate_returns_answer() -> None:
+    session = MagicMock()
+    repository = MagicMock(spec=ProductRepository)
+    repository.search_similar = AsyncMock(return_value=[MagicMock()])
+    embedding_service = MagicMock()
+    embedding_service.embed_texts = AsyncMock(return_value=[[0.1, 0.2, 0.3]])
+    llm_client = MagicMock()
+    llm_client.generate = AsyncMock(return_value="ответ")
+    service = ProductService(repository, embedding_service, llm_client)
 
-    answer = await service.generate("вопрос")
+    with patch("app.services.products.ProductResponse.model_validate", return_value=_ITEM):
+        answer = await service.generate(session, "вопрос")
 
     assert answer == "ответ"
-    context_service.get_context.assert_awaited_once_with("вопрос")
-    client.generate.assert_awaited_once()
+    llm_client.generate.assert_awaited_once()

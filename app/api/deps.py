@@ -1,4 +1,4 @@
-"""Зависимости FastAPI: сессия БД и сервисы."""
+"""Зависимости FastAPI: сессия БД и сервис товаров."""
 
 from __future__ import annotations
 
@@ -12,8 +12,6 @@ from app.database.db import session_factory
 from app.llm.embeddings import create_embedding_service
 from app.llm.polza_client import PolzaClient
 from app.repositories.product_repository import ProductRepository
-from app.services.context_service import ContextService
-from app.services.generation_service import GenerationService
 from app.services.products import ProductService
 
 
@@ -34,30 +32,12 @@ def get_product_service() -> ProductService:
     Returns:
         Экземпляр :class:`ProductService`.
     """
-    return ProductService(ProductRepository(session_factory))
-
-
-@lru_cache
-def get_context_service() -> ContextService:
-    """Возвращает singleton-сервис контекста.
-
-    Returns:
-        Экземпляр :class:`ContextService`.
-    """
-    return ContextService(get_product_service(), create_embedding_service(llm_settings))
-
-
-@lru_cache
-def get_generation_service() -> GenerationService:
-    """Возвращает singleton-сервис генерации.
-
-    Returns:
-        Экземпляр :class:`GenerationService`.
-    """
+    repository = ProductRepository(session_factory)
+    embedding_service = create_embedding_service(llm_settings)
     client = PolzaClient(
         api_key=llm_settings.LLM_API_KEY,
         base_url=llm_settings.LLM_BASE_URL,
         model=llm_settings.LLM_MODEL,
         timeout=llm_settings.LLM_TIMEOUT_SECONDS,
     )
-    return GenerationService(get_context_service(), client)
+    return ProductService(repository, embedding_service, client)

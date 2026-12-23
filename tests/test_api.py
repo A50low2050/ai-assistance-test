@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.deps import get_context_service, get_generation_service
+from app.api.deps import get_db_session, get_product_service
 from app.llm.errors import LLMRateLimited
 from app.main import app
 from app.schemas.products import ProductResponse
@@ -40,13 +40,14 @@ def test_health_returns_ok() -> None:
     assert response.json() == {"status": "ok"}
 
 
-def test_context_endpoint_returns_items() -> None:
+def test_search_endpoint_returns_items() -> None:
     service = MagicMock()
-    service.get_context = AsyncMock(return_value=[_ITEM])
-    app.dependency_overrides[get_context_service] = lambda: service
+    service.search = AsyncMock(return_value=[_ITEM])
+    app.dependency_overrides[get_db_session] = lambda: MagicMock()
+    app.dependency_overrides[get_product_service] = lambda: service
     try:
         with TestClient(app) as client:
-            response = client.post("/v1/context", json={"query": "краска", "limit": 3})
+            response = client.post("/v1/products/search", json={"query": "краска", "limit": 3})
     finally:
         app.dependency_overrides.clear()
 
@@ -59,10 +60,11 @@ def test_context_endpoint_returns_items() -> None:
 def test_generate_endpoint_returns_answer() -> None:
     service = MagicMock()
     service.generate = AsyncMock(return_value="ответ модели")
-    app.dependency_overrides[get_generation_service] = lambda: service
+    app.dependency_overrides[get_db_session] = lambda: MagicMock()
+    app.dependency_overrides[get_product_service] = lambda: service
     try:
         with TestClient(app) as client:
-            response = client.post("/v1/generate", json={"query": "вопрос"})
+            response = client.post("/v1/products/generate", json={"query": "вопрос"})
     finally:
         app.dependency_overrides.clear()
 
@@ -73,10 +75,11 @@ def test_generate_endpoint_returns_answer() -> None:
 def test_generate_returns_429_on_rate_limit() -> None:
     service = MagicMock()
     service.generate = AsyncMock(side_effect=LLMRateLimited("лимит"))
-    app.dependency_overrides[get_generation_service] = lambda: service
+    app.dependency_overrides[get_db_session] = lambda: MagicMock()
+    app.dependency_overrides[get_product_service] = lambda: service
     try:
         with TestClient(app) as client:
-            response = client.post("/v1/generate", json={"query": "вопрос"})
+            response = client.post("/v1/products/generate", json={"query": "вопрос"})
     finally:
         app.dependency_overrides.clear()
 

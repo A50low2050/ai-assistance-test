@@ -55,24 +55,29 @@ class ProductRepository(BaseProductRepository):
             result = await session.execute(select(Product.sku).where(Product.sku.in_(skus)))
             return {sku for (sku,) in result.all() if sku is not None}
 
-    async def search_similar(self, embedding: Sequence[float], limit: int) -> list[Product]:
-        """Ищет товары по косинусной близости эмбеддингов.
+    async def search_similar(
+        self,
+        session: AsyncSession,
+        embedding: Sequence[float],
+        limit: int,
+    ) -> list[Product]:
+        """Ищет товары по косинусной близости эмбеддингов в переданной сессии.
 
         Args:
+            session: Асинхронная сессия БД.
             embedding: Вектор запроса.
             limit: Максимальное число результатов.
 
         Returns:
             Список товаров, отсортированный по близости.
         """
-        async with self._session_factory() as session:
-            result = await session.execute(
-                select(Product)
-                .where(Product.embedding.is_not(None))
-                .order_by(Product.embedding.cosine_distance(embedding))
-                .limit(limit)
-            )
-            return list(result.scalars())
+        result = await session.execute(
+            select(Product)
+            .where(Product.embedding.is_not(None))
+            .order_by(Product.embedding.cosine_distance(embedding))
+            .limit(limit)
+        )
+        return list(result.scalars())
 
     @staticmethod
     def _to_model(product: ProductSchema) -> Product:

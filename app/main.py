@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.api.error_handlers import register_error_handlers
-from app.api.routers import context, generate, health
+from app.api.routers import health, products
 from app.database.db import init_db
 
 
@@ -26,6 +26,5 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(title="AI Assistant API", version="1.0.0", lifespan=lifespan)
 
 app.include_router(health.router)
-app.include_router(context.router)
-app.include_router(generate.router)
+app.include_router(products.router)
 register_error_handlers(app)
