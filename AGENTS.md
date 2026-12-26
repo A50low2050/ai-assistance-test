@@ -39,7 +39,7 @@ Docstrings: Испoльзуй cтиль Gооglе для всех публичн
 
 ## Команды
 Используй pip install для установки зависимистей в консоли и сохраняй в файле requirements.txt
-python -m main --max-pages 0 --concurrency 10 - запуск парсера
+python -m main --max-pages 1 --concurrency 2 - запуск парсера
 pytest -v - запуск тестов
 
 
